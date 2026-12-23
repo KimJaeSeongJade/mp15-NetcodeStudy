@@ -2,7 +2,7 @@ using System.Collections;
 using UnityEngine;
 using Unity.Netcode;
 
-public class CoinSpawner : MonoBehaviour
+public class CoinSpawner : NetworkBehaviour
 {
     [SerializeField] private float _spawnAreaSize;
     [SerializeField] private Vector3 _gizmoOffset;
@@ -11,30 +11,19 @@ public class CoinSpawner : MonoBehaviour
     
     private Coroutine _spawnCoroutine;
 
-    private void Start() => BindNetworkEvents();
-    private void OnDestroy() => UnbindNetworkEvents();
+    public override void OnNetworkSpawn() => StartSpawning();
+    public override void OnNetworkDespawn() => StopSpawning();
 
-    private void BindNetworkEvents()
+    private void StartSpawning()
     {
-        NetworkManager.Singleton.OnServerStarted += HandleServerStarted;
-        NetworkManager.Singleton.OnServerStopped += HandleServerStopped;
-    }
-
-    private void UnbindNetworkEvents()
-    {
-        if (NetworkManager.Singleton == null) return;
-        NetworkManager.Singleton.OnServerStarted -= HandleServerStarted;
-        NetworkManager.Singleton.OnServerStopped -= HandleServerStopped;
-    }
-
-    private void HandleServerStarted()
-    {
+        if (!IsServer) return;
         if (_spawnCoroutine != null) return;
         _spawnCoroutine = StartCoroutine(SpawnRoutine());
     }
 
-    private void HandleServerStopped(bool wasHost)
+    private void StopSpawning()
     {
+        if (!IsServer) return;
         if(_spawnCoroutine == null) return;
         StopCoroutine(_spawnCoroutine);
         _spawnCoroutine = null;
@@ -56,9 +45,16 @@ public class CoinSpawner : MonoBehaviour
         float x = Random.Range(-half, half);
         float z = Random.Range(-half, half);
         Vector3 position = new Vector3(x, 0f, z);
-        
-        NetworkObject coin = Instantiate(_coinPrefab, position, Quaternion.identity);
-        coin.Spawn();
+
+        _coinPrefab.InstantiateAndSpawn(
+            NetworkManager.Singleton,
+            NetworkManager.ServerClientId,
+            true,
+            false,
+            false,
+            position,
+            Quaternion.identity
+            );
     }
 
 
